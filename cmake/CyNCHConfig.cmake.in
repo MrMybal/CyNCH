@@ -1,0 +1,9 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(CyNNL 0.4 CONFIG REQUIRED)
+
+set(CYNCH_PUBLIC_SLANG_DIR "@PACKAGE_CYNCH_INSTALL_SLANGDIR@")
+
+include("${CMAKE_CURRENT_LIST_DIR}/CyNCHTargets.cmake")
+check_required_components(CyNCH)
