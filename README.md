@@ -1,187 +1,138 @@
-# CyNCH — Cy Neural Cloth / Hair
+<table width="100%">
+  <tr>
+    <td width="300" align="left" valign="top">
+      <a href="Documentation/Documentation.html#/en/overview">Manual · local HTML</a><br>
+      <a href="https://github.com/MrMybal/CyNCH">Repository</a><br><br>
+      <sub>README</sub><br>
+      <a href="README.md">English</a> · <a href="README.fr.md">Français</a>
+    </td>
+    <td width="400" align="center" valign="middle">
+      <strong>CyNCH</strong><br><sub>Cy Neural Cloth / Hair</sub>
+    </td>
+    <td width="300" align="right" valign="top">
+      <p><sub>Library license</sub><br><a href="LICENSE"><strong>MIT</strong></a></p>
+      <p><sub>Version</sub><br><a href="VERSION.md"><strong>CyNCH 0.1.0</strong></a><br><strong>Source distribution</strong></p>
+      <p><sub>C++20 · CPU / optional Vulkan</sub></p>
+    </td>
+  </tr>
+</table>
 
-Bibliothèque C++20 + Slang + Vulkan 1.3, indépendante de tout moteur, qui remplace la simulation
-XPBD d'une cape (tissu ample) ou d'une chevelure (mèches haute densité) par un **MLP récurrent
-CyNNL dans un espace réduit PCA**, suivi d'une reconstruction GPU (sommets / mèches), d'une
-projection sur des collisionneurs analytiques et du calcul des normales / tangentes, le tout en
-VRAM. Un solveur **XPBD clean-room** (CPU et GPU) sert de référence, de générateur de données et de
-base de comparaison.
+<h1 align="center">CyNCH</h1>
 
-* Licence MIT, implémentation clean-room. Zéro Python / PyTorch / CUDA.
-* Unique dépendance : **CyNNL 0.4.0** (`../CyNNL`, consommée sans modification par
-  `add_subdirectory(${CYNNL_DIR})` ou `find_package(CyNNL 0.4 CONFIG)`).
-* API neutre : pose + vitesses des os moteurs, vent / turbulence / gravité, capsules et sphères
-  en entrée ; buffers Vulkan de sommets / mèches en sortie. Aucun couplage avec Cyphys, CyKine,
-  CyNSDF ou Cyveyl.
-* Mode CPU seul (`-DCYNCH_ENABLE_VULKAN=OFF`) pour la CI headless : bake, runtime de référence et
-  tests complets sans Vulkan ni Slang.
+An engine-independent C++20 library for developers adding neural cloth and hair motion to a renderer. A recurrent **CyNNL 0.4.0 MLP in a reduced PCA space** replaces XPBD iterations; GPU reconstruction produces cloth vertices or hair strands, applies analytic collisions, and computes normals or tangents.
 
-La conception détaillée (features, stabilité, XPBD, format) est dans [docs/DESIGN.md](docs/DESIGN.md).
+> **Source distribution · 0.1.0**
+>
+> Build from source and evaluate motion quality for your use case. Read the [version notes and known limitations](VERSION.md). No Alpha, Beta or Stable stage is currently declared.
 
-## Construire
+## How it works
+
+Bake a model from varied reference motions, then drive it with bone poses/velocities, wind, turbulence, gravity, capsules and spheres. The CPU reference runtime supports headless tools; the Vulkan runtime keeps inference and geometry reconstruction on the GPU. The host owns its Vulkan context and frame submission.
+
+The included clean-room XPBD CPU/GPU solvers generate training data and provide comparison baselines. The CLI currently uses procedural capes and hair; custom assets require integration through the public bake APIs.
+
+## Features
+
+- **Cloth and hair:** pinned cloth vertices, hair guides, interpolated strands, clumping, curl and collision projection.
+- **CPU and Vulkan:** CPU-only operation without Vulkan/Slang, optional Vulkan 1.3/1.4 runtime and GPU baking, multiple characters per session.
+- **Training and persistence:** randomized SVD/PCA, noisy recurrent rollouts, unseen-motion evaluation, versioned `.cynch` files with CRC32 checks.
+- **Renderer integration:** public C++/Slang interfaces and storage/vertex buffers; no Python, PyTorch or CUDA dependency.
+- **Comparison tools:** XPBD timing benchmarks and cloth/hair OBJ exports.
+
+Existing RTX 3090 measurements show 0.054 ms for a 10,000-vertex cape and 0.458 ms for 100,000 hair strands, one character. These are historical GPU timings, with different work for XPBD and guide-based hair reconstruction. Cloth error remains substantial (8.6 cm mean for the recorded `tiny` GPU bake); sustained wind is underestimated. [Measurement conditions, full tables and quality limits](Documentation/Documentation.html#/en/performance) are in the manual. No AMD measurements are available.
+
+---
+
+## Installation
+
+CyNCH is distributed as source. Use a C++20 compiler, **CMake 3.25+ for the supplied presets**, Ninja and a CyNNL 0.4.0 checkout. The CMake project itself has a 3.23 minimum. Windows users should use an x64 Visual Studio developer shell. Linux CPU and Lavapipe configurations are supplied in the [CI workflow](.github/workflows/ci.yml).
+
+Clone the repositories as siblings, and select CyNNL 0.4.0 if its current branch has moved to another version:
 
 ```sh
-# CPU seul (aucun SDK Vulkan / Slang)
+git clone https://github.com/MrMybal/CyNNL.git
+git clone https://github.com/MrMybal/CyNCH.git
+cd CyNCH
 cmake --preset cpu-release -DCYNNL_DIR=../CyNNL
-cmake --build --preset cpu-release
+cmake --build --preset cpu-release --parallel
 ctest --preset cpu-release
+```
 
-# Vulkan + Slang (shaders compilés hors ligne et embarqués)
-cmake --preset vk-release -DCYNNL_DIR=../CyNNL [-DCYNNL_SLANGC_PATH=<slangc>]
-cmake --build --preset vk-release
+Open `Documentation/Documentation.html` from the checkout for the searchable English/French manual. Keep the whole `Documentation/DocData/` directory alongside it. Reading requires no server or Node.js. GitHub displays the HTML file as source; open the downloaded file locally to use the reader.
+
+## Source, build and required libraries
+
+### Vulkan build
+
+Use a compatible Vulkan device/driver. CyNNL provides its Vulkan headers/loader integration and resolves or downloads a pinned Slang compiler; first-time configuration may need network access.
+
+```sh
+cmake --preset vk-release -DCYNNL_DIR=../CyNNL
+cmake --build --preset vk-release --parallel
 ctest --preset vk-release
 ```
 
-| Cible | Rôle |
+Choose your own compiler with `-DCYNNL_SLANGC_PATH=/path/to/slangc`. `cpu-debug` and `vk-debug` presets are also available. See the [build guide](Documentation/Documentation.html#/en/build).
+
+### Bake a model
+
+```sh
+./build/cpu-release/cynch-bake --type cloth --preset ci --backend cpu --out cape.cynch
+./build/vk-release/cynch-bake --type hair --preset tiny --backend gpu --pipeline-cache build/pipelines.bin --out hair.cynch
+```
+
+On Windows, use the corresponding `.exe`. Presets are `ci`, `tiny` (default) and `balanced`; backends are `auto` (default), `cpu` and `gpu`. [Baking options](Documentation/Documentation.html#/en/baking/options) cover steps, sequences, seeds and OBJ exports.
+
+### Link the library
+
+```cmake
+set(CYNNL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../CyNNL" CACHE PATH "CyNNL checkout")
+set(CYNCH_ENABLE_VULKAN OFF CACHE BOOL "")
+set(CYNCH_BUILD_TESTS OFF CACHE BOOL "")
+add_subdirectory(CyNCH)
+target_link_libraries(my_app PRIVATE cynch::core)
+```
+
+| Target | Role |
 | --- | --- |
-| `cynch::core` | maths, collisions, rig + assets procéduraux, XPBD CPU, Randomized SVD, features, format `.cynch` (CRC32), `CpuNchSession` |
-| `cynch::bake` | séquences XPBD, PCA, entraînement récurrent, évaluation ; backend GPU automatique |
-| `cynch-bake` | CLI de bake |
-| `cynch::vk` | `VkNchSession` (runtime GPU multi-personnages), `VkXpbdSolver`, SPIR-V embarqué |
-| `cynch-tests-cpu`, `cynch-tests-vulkan` | tests doctest |
-| `cynch-bench` | XPBD vs CyNCH (timestamps GPU), dumps `.obj` |
+| `cynch::core` | CPU session, math, collision, XPBD, PCA and model files |
+| `cynch::bake` | Dataset generation, training and evaluation |
+| `cynch::vk` | Optional GPU sessions and XPBD |
+| `cynch-bake` | Baking CLI |
+| `cynch-bench` | Vulkan timestamps and OBJ comparisons |
 
-## Baker un modèle
+The [runtime guide](Documentation/Documentation.html#/en/runtime) explains checked model loading, recurrent state, frame-slot lifetime and host Vulkan synchronization. Public headers are in `include/cynch/`; the Slang module is `shaders/public/cynch.slang`. `CYNCH_USE_INSTALLED_CYNNL=ON` and `CYNCH_INSTALL=ON` support an installed CMake package.
 
-```sh
-cynch-bake --type cloth --preset tiny --backend auto --out cape.cynch
-cynch-bake --type hair  --preset balanced --backend gpu --pipeline-cache build/pcache.bin --out hair.cynch
-```
+---
 
-`--backend auto|gpu|cpu` (auto : GPU si un device Vulkan est utilisable), `--preset ci|tiny|balanced`,
-`--steps`, `--frames`, `--sequences`, `--seed`, `--dump-obj <dir>`. Le bake simule des séquences
-XPBD variées (course + demi-tours, rafales, arrêts, mélange), construit la base PCA, entraîne le
-réseau avec rollouts multi-pas bruités, puis mesure l'erreur en cm contre XPBD sur des séquences
-**jamais vues** (stockée dans le `.cynch`).
+## License
 
-`--pipeline-cache <fichier>` : la création du réseau d'entraînement CyNNL compile une quinzaine de
-pipelines, 40 à 50 s sur le pilote NVIDIA mesuré ; avec le cache, ~0,3 s aux bakes suivants.
+CyNCH uses the [MIT license](LICENSE). Preserve the applicable dependency notices when distributing code or the complete generated manual.
 
-## Utiliser un modèle
-
-```cpp
-#include <cynch/vk/vk_session.hpp>
-
-auto model = std::make_shared<cynch::NchModel>(cynch::loadModel("cape.cynch").value());
-cynch::vk::VkNchSessionDesc desc;
-desc.maxInstances = 16;                         // personnages
-auto session = cynch::vk::VkNchSession::create(ctx, queue, pool, model, desc).value();
-
-// chaque frame (slot = frame % desc.maxFramesInFlight)
-for (uint32_t i = 0; i < characters; ++i) {
-    cynch::FrameInput in{bones[i], forces, colliders[i], dt}; // os moteurs (monde), vent, capsules
-    session.setInput(slot, i, in);
-}
-session.recordStep(cmd, slot, characters);       // MLP récurrent + reconstruction + normales/mèches
-// session.positionsBuffer() / normalsBuffer() / strandPositionsBuffer() : storage + vertex buffers
-```
-
-`CpuNchSession` offre la même API sur CPU (référence, outils, CI). La session ne possède ni
-`VkInstance` ni `VkDevice` ni `VkQueue` (contexte externe CyNNL). Les vitesses des os peuvent être
-dérivées des poses avec `deriveBoneVelocities`. `resetInstance(i)` repart de l'état de repos
-(téléportation).
-
-## Résultats mesurés
-
-Machine : NVIDIA GeForce RTX 3090, Windows 10, MSVC 19.40, Release. **Aucune mesure AMD n'a été
-faite** (pas de matériel disponible) : le banc est neutre vis-à-vis du fabricant, lancez
-`cynch-bench` sur la cible.
-
-### Coût GPU par frame (`cynch-bench`, médiane de 120 frames, timestamps Vulkan)
-
-Cape (cloth), ms :
-
-| Sommets | Personnages | XPBD 16 it | XPBD config. bake 8×2 | CyNCH | dont réseau | Accélération vs XPBD 16 it |
-|---:|---:|---:|---:|---:|---:|---:|
-| 10 000 | 1 | 0,481 | 0,562 | 0,054 | 0,025 | 8,8× |
-| 10 000 | 16 | 1,73 | 2,00 | 0,112 | 0,026 | 15,5× |
-| 50 176 | 1 | 0,815 | 0,910 | 0,091 | 0,026 | 8,9× |
-| 50 176 | 16 | 8,43 | 10,49 | 0,833 | 0,026 | 10,1× |
-
-Cheveux, 16 points par mèche, ms (XPBD simule chaque mèche ; CyNCH : 256 guides + interpolation) :
-
-| Mèches | Personnages | XPBD 16 it | CyNCH | dont réseau | Accélération |
-|---:|---:|---:|---:|---:|---:|
-| 50 000 | 1 | 4,67 | 0,285 | 0,025 | 16,4× |
-| 50 000 | 16 | 70,70 | 3,41 | 0,025 | 20,7× |
-| 100 000 | 1 | 9,19 | 0,458 | 0,025 | 20,1× |
-| 100 000 | 16 | 145,08 | 6,72 | 0,025 | 21,6× |
-
-* « CyNCH » = MLP récurrent + reconstruction FP16 + 4 passes de collision + normales lissées (cape)
-  ou tangentes + 50k/100k mèches interpolées avec clumping, frisure, collisions et tangentes
-  (cheveux). Le calcul des features sur l'hôte coûte ~1 µs par personnage (colonne non reproduite).
-* Les modèles de chronométrage sont des bakes GPU courts aux résolutions du banc avec les tailles
-  du preset `balanced` (K = 48, MLP 64×3) ; le coût d'une frame ne dépend pas des poids.
-* XPBD 16 it = 1 sous-pas × 16 itérations ; « config. bake » = 8 sous-pas × 2 itérations, la
-  configuration qui produit les données d'entraînement.
-* D'un lancement à l'autre les temps varient d'environ ±15 % (fréquences du GPU) ; les
-  accélérations restent dans les mêmes ordres de grandeur.
-* Le réseau est évalué de façon coopérative (64 threads par personnage, bit-identique à
-  `cynnlEvalInline`) : 0,026 ms au lieu de 0,288 ms en un thread par personnage.
-
-### Qualité contre XPBD (séquences jamais vues)
-
-Erreur moyenne par point, en cm, sur les séquences de validation (le modèle tourne en boucle
-fermée sur toute la séquence, depuis l'état de repos) :
-
-| Bake | Cape : CyNCH / pose rigide / plancher PCA | Cheveux : CyNCH / pose rigide / plancher PCA |
+| Library · source | License · terms | Use / scope |
 | --- | --- | --- |
-| `ci` CPU (64 × 240 frames, 2500 pas) | 12,8 / 22,0 / 3,1 | 3,6 / 5,2 / 2,1 |
-| `ci` GPU | 12,1 / 21,7 / 3,2 | 3,9 / 5,2 / 2,1 |
-| `tiny` GPU (64 × 400 frames, 6000 pas, ~2 min) | 8,6 / 17,5 / 1,5 | 3,8 / 5,7 / 2,3 |
+| [CyNNL 0.4.0](https://github.com/MrMybal/CyNNL) | [MIT](https://github.com/MrMybal/CyNNL/blob/main/LICENSE) | Required runtime, CPU/GPU network and training |
+| [doctest 2.4.11](https://github.com/doctest/doctest/tree/v2.4.11) | [MIT](https://github.com/doctest/doctest/blob/v2.4.11/LICENSE.txt) | Tests only |
+| [Vulkan-Headers 1.4.309](https://github.com/KhronosGroup/Vulkan-Headers/tree/v1.4.309) | [MIT / Apache-2.0 notices](https://github.com/KhronosGroup/Vulkan-Headers/tree/v1.4.309/LICENSES) | Optional GPU headers through CyNNL |
+| [volk](https://github.com/zeux/volk/tree/vulkan-sdk-1.4.309.0) | [MIT](https://github.com/zeux/volk/blob/vulkan-sdk-1.4.309.0/LICENSE.md) | Optional Vulkan loader |
+| [Slang 2026.23.1](https://github.com/shader-slang/slang/releases/tag/v2026.23.1) | [MIT and component notices](https://github.com/shader-slang/slang/blob/v2026.23.1/LICENSE) | Shader compilation only |
+| [CyDoc 0.2.0](https://github.com/MrMybal/CyDoc) | [MIT](.CyDocBuild/assets/licenses/CyDoc-LICENSE.txt) | Generated offline reader and documentation toolchain |
+| [marked 17.0.6](https://github.com/markedjs/marked) | [MIT](.CyDocBuild/assets/licenses/marked-LICENSE.txt) | Build-time Markdown compilation |
+| [Prism 1.30.0](https://github.com/PrismJS/prism) | [MIT](.CyDocBuild/assets/licenses/Prism-LICENSE.txt) | Build-time code highlighting |
+| [esbuild 0.25.12](https://github.com/evanw/esbuild) | [MIT](.CyDocBuild/assets/licenses/esbuild-LICENSE.txt) | Build-time reader bundling |
 
-La « pose rigide » est la position de repos attachée à l'os (ce que donnerait un skinning sans
-simulation) ; le plancher PCA est l'erreur de la meilleure reconstruction possible dans la base.
+## References
 
-Durées du bake `ci` de la cape (RTX 3090 / CPU 24 threads logiques de la même machine) : simulation
-XPBD 0,7 s GPU contre 13–14 s CPU ; entraînement 7,5 s GPU (avec cache de pipelines) contre 14–26 s
-CPU selon la charge de la machine. Avec un réseau aussi petit (lot de 64), l'entraînement GPU est
-limité par la latence des ~10 dispatchs de chaque pas de rollout, pas par le calcul.
+- [Manual · open locally](Documentation/Documentation.html#/en/overview)
+- [Version notes and known limitations](VERSION.md)
+- [Source repository](https://github.com/MrMybal/CyNCH) · [Issues](https://github.com/MrMybal/CyNCH/issues)
+- [Technical design (French)](docs/DESIGN.md) · [Original RTX 3090 timings](docs/bench_rtx3090.md)
 
-### Parité CPU / GPU (`cynch-tests-vulkan`)
+<details>
+<summary>AI Usage</summary>
 
-| Comparaison | Écart mesuré | Seuil du test |
-| --- | --- | --- |
-| Coefficients, 1re frame (GPU FP16 vs CPU `Fp16Emulated`) | 1,4·10⁻³ | 2·10⁻² (tolérance CyNNL) |
-| Cape, 180 frames en boucle fermée | moyenne 0,16 mm, max 1,7 mm | 5 mm / 5 cm |
-| Cheveux : guides / 4096 mèches | 0,03 mm / 0,02 mm en moyenne | 3 mm / 5 mm |
-| XPBD GPU vs CPU, 10 premières frames | 0,011 mm | 1 mm |
-| Instances groupées vs sessions séparées | bit-identique | bit-identique |
+- [Manual integration sidecar](Documentation/DocAI.md): generated page IDs and reader guidance.
+- [Documentation authoring and generation](.CyDocBuild/README.md): rebuild this manual with CyDoc 0.2.0.
+- [Public headers](include/cynch/): contracts for integrating CyNCH into a host application.
 
-## Limites connues
-
-* L'erreur de la cape reste élevée en valeur absolue (12 cm en `ci`, 8,6 cm en `tiny`, en moyenne
-  sur des mouvements très vifs) : le modèle bat nettement la pose rigide mais reste loin du
-  plancher PCA. Le preset `balanced` n'a pas été mesuré. L'écart de généralisation domine ; plus de séquences aide davantage qu'un réseau plus large.
-* Le modèle sous-estime l'amplitude de la réponse à un vent latéral stationnaire (déplacement de
-  5 cm contre 36 cm pour XPBD sur le test dédié) ; le sens est correct.
-* Trajectoires XPBD GPU et CPU identiques au début, puis divergence chaotique lente (2,3 cm en
-  moyenne sur 3 s de course avec demi-tours) : réordonnancements flottants uniquement.
-* Pas de mesures AMD ; pas de couches de validation sur la machine de mesure (le job CI Lavapipe
-  exécute les tests Vulkan avec `CYNNL_VK_VALIDATION=1` et échoue sur toute erreur de validation).
-
-## Dumps `.obj`
-
-```sh
-cynch-bench --dump-meshes out/meshes --no-timing
-```
-
-Écrit `xpbd_cape.obj`, `cynch_cape.obj` (avec normales), `cynch_hair_guides.obj`,
-`xpbd_hair_guides.obj` et `cynch_hair_strands.obj` (4096 mèches) pour la frame 150 d'une séquence
-de validation, modèles `ci` bakés sur GPU (écart moyen à cette frame : cape 9,5 cm, cheveux 2,4 cm).
-
-## Arborescence
-
-```
-include/cynch/{core,bake,vk}   API publique
-src/core  src/bake  src/vk     implémentation (src/bake/baker_gpu.* : backend GPU privé)
-shaders/public/cynch.slang     module Slang public (import cynch;)
-shaders/kernels/               dynamique, reconstruction cape / cheveux, XPBD, rollouts d'entraînement
-tests/cpu  tests/vulkan        doctest
-bench/                         cynch-bench
-docs/DESIGN.md                 conception
-```
-
-## Licence
-
-MIT, voir [LICENSE](LICENSE).
+</details>

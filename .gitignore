@@ -7,4 +7,16 @@ out/
 *.suo
 *.pdb
 *.ilk
+node_modules/
+.CyDocBuild/.npm-cache/
+.CyDocBuild/internal/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.log
+CMakeUserPresets.json
 compile_commands.json
